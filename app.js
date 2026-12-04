@@ -17,12 +17,15 @@
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
   const lsDel = k => { try { localStorage.removeItem(k); } catch (e) { /* yok say */ } };
   function save() { if (U && !lsSet(dataKey(U.id), JSON.stringify(S))) toast('Kayıt alanı dolu — fotoğrafı küçültmeyi deneyin'); }
-  function emptyData() { return { v: 2, photo: null, attendance: {}, chats: { collection: [], dunning: [], invoicing: [], all: [] }, announcements: [], tasks: [] }; }
+  function emptyData() { return { v: 2, photo: null, team: '', attendance: {}, dutyManual: {}, chats: { payment: [], dunning: [], invoicing: [], all: [] }, announcements: [], tasks: [] }; }
   function loadData(uid) {
     let d = null; try { d = JSON.parse(lsGet(dataKey(uid))); } catch (e) { d = null; }
     const base = emptyData();
     if (!d || typeof d !== 'object') return base;
-    return { ...base, ...d, chats: { ...base.chats, ...(d.chats || {}) } };
+    const chats = { ...base.chats, ...(d.chats || {}) };
+    if (chats.collection) { chats.payment = chats.collection.concat(chats.payment || []); delete chats.collection; } // eski ad
+    if (d.team === 'collection') d.team = 'payment';
+    return { ...base, ...d, chats, dutyManual: d.dutyManual || {} };
   }
 
   const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
@@ -87,20 +90,20 @@
 
   // ---------- ekip verisi (data.js) ----------
   const TEAMS = {
-    collection: { name: 'Collection', fg: '#6d28d9', bg: '#ede9fe' },
+    payment: { name: 'Payment', fg: '#6d28d9', bg: '#ede9fe' },
     dunning: { name: 'Dunning', fg: '#be123c', bg: '#ffe4e6' },
     invoicing: { name: 'Invoicing', fg: '#1d4ed8', bg: '#dbeafe' },
   };
   const CHANNELS = [
     { id: 'all', name: 'All of Us', desc: 'Tüm operasyon ekibi', color: '#f97316', soft: '#fff1e6' },
-    { id: 'collection', name: 'Collection', desc: 'Collection ekibi sohbeti', color: '#7c3aed', soft: '#f1ecff' },
+    { id: 'payment', name: 'Payment', desc: 'Payment ekibi sohbeti', color: '#7c3aed', soft: '#f1ecff' },
     { id: 'dunning', name: 'Dunning', desc: 'Dunning ekibi sohbeti', color: '#16a34a', soft: '#e7f8ee' },
     { id: 'invoicing', name: 'Invoicing', desc: 'Invoicing ekibi sohbeti', color: '#2563eb', soft: '#e6efff' },
   ];
   const AV_COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316', '#3b82f6', '#84cc16', '#a855f7'];
 
-  const people = () => CFG.users;
-  const me = () => ({ ...U, photo: S.photo });
+  const me = () => ({ ...U, photo: S.photo, team: TEAMS[S.team] ? S.team : (TEAMS[U.team] ? U.team : '') });
+  const people = () => CFG.users.map(u => (U && u.id === U.id ? me() : u));
   const isMe = p => p && U && p.id === U.id;
   const firstName = p => p.name.split(' ')[0];
   // Aynı ilk ada sahip başka kullanıcı varsa soyadın baş harfini ekle (ör. "Murat K.")
@@ -113,8 +116,9 @@
     const days = Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(1970, 0, 5)) / 864e5);
     return Math.floor(days / 7) * 5 + wd(d);
   }
+  const isManual = ds => Array.isArray(S.dutyManual[ds]);
   function duty(ds) {
-    let names = (CFG.duty && CFG.duty[ds]) || null;
+    let names = isManual(ds) ? S.dutyManual[ds] : (CFG.duty && CFG.duty[ds]) || null;
     const rot = CFG.dutyRotation || [];
     if (!names && rot.length) { const d = parse(ds); if (wd(d) < 5) names = rot[((workdayIndex(d) % rot.length) + rot.length) % rot.length]; }
     return (names || []).map(n => byName(n) || { id: 'x-' + n, name: n, team: '' }).map(withPhoto);
@@ -200,7 +204,7 @@
   }
   function logout() {
     lsDel(SESSION_KEY); U = null; S = null; closeModal(); $('#toast').classList.remove('show');
-    window.ChessUI && ChessUI.unmount();
+    unmountGames();
     renderLogin();
   }
 
@@ -218,19 +222,22 @@
     if (!$('#view')) renderShell();
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.v === UI.tab));
     const v = $('#view');
-    if (UI.tab !== 'games' || !UI.gameOpen) window.ChessUI && ChessUI.unmount();
+    unmountGames();
     if (UI.tab === 'home') v.innerHTML = renderHome();
     else if (UI.tab === 'cal') v.innerHTML = renderCal();
     else if (UI.tab === 'chat') { v.innerHTML = renderChat(); afterChat(); }
     else if (UI.tab === 'games') {
-      if (UI.gameOpen) { v.innerHTML = '<div id="chessRoot"></div>'; ChessUI.mount($('#chessRoot')); }
+      const g = UI.gameOpen && GAME_UI()[UI.gameOpen];
+      if (g) { v.innerHTML = '<div id="gameRoot"></div>'; g.mount($('#gameRoot')); }
       else v.innerHTML = renderGames();
     }
   }
+  const GAME_UI = () => ({ chess: window.ChessUI, ...(window.GamesUI || {}) });
+  function unmountGames() { Object.values(GAME_UI()).forEach(g => g && g.unmount()); }
   function go(tab) { UI.tab = tab; render(); $('#view').scrollTop = 0; }
 
-  const emptyDuty = `<div class="empty-box">${ICON('shield')}<span>Nöbet listesi henüz tanımlanmadı.</span></div>`;
-  const dutyGrid = list => (list.length ? `<div class="duty">${list.map(p => `<div class="duty-p">${avatar(p, 44)}<div class="dp-t"><b>${esc(shortName(p))}${meTag(p)}</b>${pill(teamOf(p))}</div></div>`).join('')}</div>` : emptyDuty);
+  const emptyDuty = ds => `<div class="empty-box">${ICON('shield')}<span>Nöbetçi girilmedi.</span><button class="btn primary sm" data-a="dutyEdit" data-v="${ds}">${ICON('plus')} Nöbetçi Gir</button></div>`;
+  const dutyGrid = (list, ds) => (list.length ? `<div class="duty">${list.map(p => `<div class="duty-p">${avatar(p, 44)}<div class="dp-t"><b>${esc(shortName(p))}${meTag(p)}</b>${pill(teamOf(p))}</div></div>`).join('')}</div>` : emptyDuty(ds));
 
   // ---------- ANA SAYFA ----------
   function renderHome() {
@@ -275,7 +282,8 @@
       </div>
       <div class="card">
         <div class="card-h">${ICON('shield', 'h-ic')}<h3>Bugünün Nöbeti</h3><span class="chip-s">${DS[wd(t0)]}, ${t0.getDate()} ${MONTHS[t0.getMonth()]}</span></div>
-        ${dutyGrid(dutyToday)}
+        ${dutyGrid(dutyToday, tds)}
+        ${dutyToday.length ? `<button class="link" data-a="dutyEdit" data-v="${tds}">${ICON('plus')} Nöbetçileri düzenle</button>` : ''}
       </div>
       <div class="card">
         <div class="card-h">${ICON('cal', 'h-ic')}<h3>Ofis Günlerim</h3>
@@ -344,9 +352,10 @@
     <div class="card" id="dutyCard">
       <div class="card-h">${ICON('shield', 'h-ic big')}<div class="h-col"><h3>Günlük Nöbet Listesi</h3><small>Ofis operasyon ve destek nöbeti</small></div></div>
       <div class="duty-today">
-        <div class="dt-h">${ICON('cal')} ${UI.selDate === tds ? 'Bugün' : 'Seçili gün'} (${sd.getDate()} ${MONTHS[sd.getMonth()]} ${DL[wd(sd)]})</div>
-        ${dutyGrid(dutySel)}
+        <div class="dt-h">${ICON('cal')} ${UI.selDate === tds ? 'Bugün' : 'Seçili gün'} (${sd.getDate()} ${MONTHS[sd.getMonth()]} ${DL[wd(sd)]})${isManual(UI.selDate) ? '<span class="manual-tag">elle girildi</span>' : ''}</div>
+        ${dutyGrid(dutySel, UI.selDate)}
       </div>
+      <button class="btn primary full" data-a="dutyEdit" data-v="${UI.selDate}">${ICON('shield')} ${dutySel.length ? 'Nöbetçileri Düzenle' : 'Nöbetçi Gir'} — ${sd.getDate()} ${MONTHS[sd.getMonth()]}</button>
       <div class="rows">${nextDays.map(d => {
         const ds = ymd(d), du = duty(ds);
         return `<button class="row duty-row" data-a="selDay" data-v="${ds}">${ICON('cal', 'sm')}<span class="dr-d">${d.getDate()} ${MONTHS[d.getMonth()]}<small>${DL[wd(d)]}</small></span>
@@ -475,15 +484,15 @@
   // ---------- GAMES ----------
   function renderGames() {
     const games = [
-      { icon: '♞', name: 'Satranç', desc: 'Bilgisayara karşı veya arkadaşınla oyna', color: '#1e3a8a', bg: '#e8eefc', on: true },
-      { icon: '⛀', name: 'Dama', desc: 'Yakında', color: '#b45309', bg: '#fff4e0' },
-      { icon: '🔢', name: 'Sudoku', desc: 'Yakında', color: '#047857', bg: '#e6f7f0' },
-      { icon: '❓', name: 'Bilgi Yarışması', desc: 'Yakında', color: '#7c3aed', bg: '#f1ecff' },
+      { id: 'chess', icon: '♞', name: 'Satranç', desc: 'Bilgisayara karşı veya arkadaşınla', color: '#1e3a8a', bg: '#e8eefc' },
+      { id: 'sudoku', icon: '🔢', name: 'Sudoku', desc: 'Kolay, orta ve zor bulmacalar', color: '#047857', bg: '#e6f7f0' },
+      { id: 'memory', icon: '🃏', name: 'Hafıza Kartları', desc: 'Eşleri bul, rekorunu kır', color: '#7c3aed', bg: '#f1ecff' },
+      { id: 'xox', icon: '⭕', name: 'XOX', desc: 'Bilgisayara karşı veya 2 kişi', color: '#b45309', bg: '#fff4e0' },
     ];
     return `<header class="ph"><div class="ph-row"><span class="ph-ic">${ICON('game')}</span><div class="ph-t"><h2>Oyunlar</h2><p>Mola zamanı! Kısa bir oyun oyna</p></div></div></header>
       <div class="pad">
-        <div class="games">${games.map(g => `<button class="game ${g.on ? '' : 'soon'}" data-a="${g.on ? 'openGame' : 'soon'}" style="background:${g.bg}">
-          <span class="g-ic" style="color:${g.color}">${g.icon}</span><b>${g.name}</b><small>${g.desc}</small>${g.on ? `<span class="play">Oyna ${ICON('arrowR')}</span>` : '<span class="soon-tag">Yakında</span>'}</button>`).join('')}</div>
+        <div class="games">${games.map(g => `<button class="game" data-a="openGame" data-v="${g.id}" style="background:${g.bg}">
+          <span class="g-ic" style="color:${g.color}">${g.icon}</span><b>${g.name}</b><small>${g.desc}</small><span class="play">Oyna ${ICON('arrowR')}</span></button>`).join('')}</div>
       </div>`;
   }
 
@@ -491,9 +500,11 @@
   function settingsModal() {
     const u = me();
     openModal(`
-      <div class="sm-h"><h3>Profil</h3><button class="icon-btn dark" data-a="closeModal">${ICON('x')}</button></div>
+      <div class="sm-h"><h3>Profil & Ayarlar</h3><button class="icon-btn dark" data-a="closeModal">${ICON('x')}</button></div>
       <div class="sm-av">${avatar(u, 84)}<div><b class="sm-name">${esc(u.name)}</b><small class="muted">${teamLabel(u)}</small>
         <div class="sm-btns"><button class="btn ghost" data-a="photo">${ICON('camera')} Fotoğraf seç</button>${u.photo ? `<button class="link danger" data-a="removePhoto">Fotoğrafı kaldır</button>` : ''}</div></div></div>
+      <label class="lbl">Ekibim</label>
+      <div class="chips">${Object.keys(TEAMS).map(t => `<button class="chip ${u.team === t ? 'on' : ''}" data-a="setTeam" data-v="${t}">${TEAMS[t].name}</button>`).join('')}</div>
       <hr>
       <button class="btn ghost big" data-a="logout">${ICON('logout')} Çıkış Yap</button>
       <button class="btn danger-ghost big" data-a="wipe">${ICON('trash')} Bu cihazdaki verilerimi sil</button>`);
@@ -513,6 +524,22 @@
     const list = channelMembers(ch.id);
     openModal(`<div class="sm-h"><h3>#${ch.name} üyeleri</h3><button class="icon-btn dark" data-a="closeModal">${ICON('x')}</button></div>
       <div class="rows">${list.map(p0 => { const p = withPhoto(p0); return `<div class="row static">${avatar(p, 36)}<span class="row-main"><b>${esc(p.name)}${meTag(p)}</b></span>${pill(teamOf(p))}</div>`; }).join('') || '<p class="muted">Bu kanala henüz üye atanmadı.</p>'}</div>`);
+  }
+
+  function dutyModal(ds) {
+    const d = parse(ds), cur = duty(ds).map(p => p.name);
+    const known = new Set(CFG.users.map(u => normName(u.name)));
+    const extra = cur.filter(n => !known.has(normName(n)));
+    openModal(`<div class="sm-h"><h3>Nöbetçi Gir</h3><button class="icon-btn dark" data-a="closeModal">${ICON('x')}</button></div>
+      <p class="muted">${longDate(d)} için nöbetçileri seç.</p>
+      <div class="pick-list" id="dutyPick">${CFG.users.map(u0 => { const u = withPhoto(isMe(u0) ? me() : u0); const on = cur.some(n => normName(n) === normName(u.name)); return `
+        <label class="pick ${on ? 'on' : ''}"><input type="checkbox" value="${esc(u.name)}" ${on ? 'checked' : ''}>${avatar(u, 32)}<span>${esc(u.name)}${meTag(u)}</span>${pill(teamOf(u))}</label>`; }).join('')}</div>
+      <label class="lbl" for="dutyExtra">Listede olmayan isim (virgülle ayır)</label>
+      <input id="dutyExtra" class="inp" maxlength="120" placeholder="Ad Soyad, Ad Soyad" value="${esc(extra.join(', '))}">
+      <label class="pick repeat"><input type="checkbox" id="dutyRepeat"><span>Aynı haftanın iş günlerine de uygula</span></label>
+      <button class="btn primary big" data-a="dutySave" data-v="${ds}">Kaydet</button>
+      ${isManual(ds) ? `<button class="btn danger-ghost big" data-a="dutyClear" data-v="${ds}">${ICON('trash')} Elle girişi kaldır</button>` : ''}`);
+    $('#dutyPick').addEventListener('change', e => { const l = e.target.closest('.pick'); l && l.classList.toggle('on', e.target.checked); });
   }
 
   function handlePhoto(file) {
@@ -551,15 +578,26 @@
     delAnn: v => { S.announcements.splice(+v, 1); save(); render(); },
     toggleTask: v => { const t = S.tasks.find(x => x.id === +v); if (t) { t.done = !t.done; save(); render(); } },
     clearTasks: () => { S.tasks = S.tasks.filter(t => !t.done); save(); render(); },
-    openGame: () => { UI.gameOpen = true; render(); },
+    openGame: v => { UI.gameOpen = v || 'chess'; render(); $('#view').scrollTop = 0; },
     closeGame: () => { UI.gameOpen = false; render(); },
-    soon: () => toast('Bu oyun yakında geliyor 🎮'),
     notifs: () => notifModal(),
     settings: () => settingsModal(),
     closeModal: () => closeModal(),
     photo: () => $('#photoInput').click(),
     removePhoto: () => { S.photo = null; save(); settingsModal(); render(); },
     logout: () => logout(),
+    setTeam: v => { S.team = S.team === v ? '' : v; save(); settingsModal(); render(); toast(S.team ? `Ekibin: ${TEAMS[S.team].name}` : 'Ekip seçimi kaldırıldı'); },
+    dutyEdit: v => dutyModal(v || UI.selDate || ymd(today())),
+    dutySave: v => {
+      const names = [...document.querySelectorAll('#dutyPick input:checked')].map(i => i.value)
+        .concat($('#dutyExtra').value.split(',').map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean));
+      const uniq = [...new Map(names.map(n => [normName(n), n])).values()];
+      const d = parse(v), days = $('#dutyRepeat').checked && wd(d) < 5 ? [0, 1, 2, 3, 4].map(i => ymd(addDays(d, i - wd(d)))) : [v];
+      for (const ds of days) S.dutyManual[ds] = uniq;
+      save(); closeModal(); render();
+      toast(uniq.length ? `Nöbetçiler kaydedildi (${days.length} gün)` : 'Bu gün için nöbetçi yok olarak kaydedildi');
+    },
+    dutyClear: v => { delete S.dutyManual[v]; save(); closeModal(); render(); toast('Elle giriş kaldırıldı'); },
     wipe: () => {
       if (!confirm('Bu cihazdaki ofis günlerin, mesajların, duyuruların, görevlerin ve fotoğrafın silinecek. Emin misin?')) return;
       lsDel(dataKey(U.id)); logout(); toast('Veriler silindi');

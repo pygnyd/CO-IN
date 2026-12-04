@@ -4,7 +4,8 @@
  * users  : Giriş yapabilecek tek kullanıcılar. Şifreler burada SAKLANMAZ; yalnızca
  *          PBKDF2-SHA256 özetleri (salt + hash) durur. Yeni kullanıcı/şifre için
  *          özet üretilmesi gerekir.
- *          team: 'collection' | 'dunning' | 'invoicing' | '' (atanmamış)
+ *          team: 'payment' | 'dunning' | 'invoicing' | '' (atanmamış). Kullanıcı ekibini
+ *          kendisi de Profil & Ayarlar'dan seçebilir (yalnızca kendi cihazında).
  *
  * duty   : Belirli günlerin nöbetçileri. Örnek:
  *            '2026-12-07': ['Ad Soyad', 'Ad Soyad'],
