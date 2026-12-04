@@ -389,3 +389,24 @@ h1, h2, h3, p { margin: 0; }
   .ph-tabs button span { font-size: 12px; }
   .chat-split { grid-template-columns: 36% 64%; }
 }
+
+/* ---------- giriş & boş durumlar ---------- */
+.pw-wrap { position: relative; }
+.pw-wrap .inp { padding-right: 48px; }
+.pw-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; display: grid; place-items: center; color: var(--muted); }
+.err { min-height: 20px; color: #c81e1e; font-size: 13.5px; font-weight: 600; margin-top: 10px; }
+.btn:disabled { opacity: .6; }
+.empty-box { display: flex; align-items: center; gap: 10px; padding: 14px; border-radius: 14px; background: #f5f7fb; border: 1px dashed #cfd6e3; color: var(--muted); font-size: 14px; }
+.empty-box .ic { color: #9aa4b5; }
+.center { text-align: center; padding: 18px 0; font-size: 14px; }
+.cd { position: relative; }
+.cd small .ic { width: 11px; height: 11px; }
+.cd.mine:not(.sel) { background: #eaf1ff; }
+.duty-mark { position: absolute; top: 1px; right: 2px; font-size: 10px; font-style: normal; }
+.duty-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: #16a34a; }
+.sm-av > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sm-name { font-size: 18px; }
+.sm-btns { margin-top: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.bubble a { color: inherit; text-decoration: underline; word-break: break-all; }
+a.row { color: inherit; text-decoration: none; }
+.sheet-modal .btn.big + .btn.big { margin-top: 8px; }
